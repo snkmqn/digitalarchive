@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Тестирование</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="card center">
+      <div class="progress" id="progress"></div>
+      <h1 class="question" id="question"></h1>
+      <div class="user-badge" id="userBadge"></div>
+      <div class="answers" id="answers"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="infoModal">
+    <div class="wrong-modal-content">
+
+      <h3 id="modalTitle">Факт</h3>
+
+      <p id="modalText"></p>
+
+      <button id="closeModalBtn" class="button wrong-button">Хорошо</button>
+    </div>
+  </div>
+
+  <script src="/questions.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = (params.get('session') || '').toUpperCase();
+
+    const progressEl = document.getElementById('progress');
+    const questionEl = document.getElementById('question');
+    const userBadgeEl = document.getElementById('userBadge');
+    const answersEl = document.getElementById('answers');
+    const modal = document.getElementById('infoModal');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalText = document.getElementById('modalText');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+
+    let currentQuestionIndex = 0;
+    let locked = false;
+    let user = null;
+
+    function openInfo(text) {
+      modalTitle.textContent = 'Факт';
+      modalText.textContent = text;
+      modal.classList.add('active');
+    }
+
+    function closeInfo() {
+      modal.classList.remove('active');
+      locked = false;
+    }
+
+    closeModalBtn.addEventListener('click', closeInfo);
+
+    async function init() {
+      const res = await fetch(`/api/session/${sessionId}`);
+      if (!res.ok) {
+        document.body.innerHTML = '<div class="container"><div class="card center"><h1>Сессия не найдена</h1></div></div>';
+        return;
+      }
+
+      const data = await res.json();
+      user = data.user;
+      userBadgeEl.textContent = `${user.name} ${user.surname}`;
+      renderQuestion();
+    }
+
+    function renderQuestion() {
+      const question = window.QUESTIONS[currentQuestionIndex];
+
+      progressEl.textContent = `Вопрос ${currentQuestionIndex + 1} из ${window.QUESTIONS.length}`;
+      questionEl.textContent = question.q;
+      answersEl.innerHTML = '';
+
+      question.answers.forEach((answer) => {
+        const btn = document.createElement('button');
+        btn.className = 'answer-btn';
+        btn.textContent = answer.text;
+
+        btn.addEventListener('click', () => {
+          if (locked) return;
+
+          if (answer.correct) {
+            currentQuestionIndex++;
+
+            if (currentQuestionIndex >= window.QUESTIONS.length) {
+              window.location.href = `/photo.html?session=${encodeURIComponent(sessionId)}`;              return;
+            }
+
+            renderQuestion();
+          } else {
+            locked = true;
+            openInfo(answer.info);
+          }
+        });
+
+        answersEl.appendChild(btn);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

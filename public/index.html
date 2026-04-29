@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Тестирование — экран ПК</title>
+    <link rel="stylesheet" href="/style.css"/>
+</head>
+<body>
+<div class="container">
+    <div class="card center">
+        <h1 class="big-title">Интерактивное тестирование</h1>
+        <p class="subtitle">Сканируйте QR-код телефоном, введите имя и фамилию и нажмите «Запустить тест»</p>
+    </div>
+
+    <div class="row" style="margin-top: 20px;">
+
+        <div class="col">
+            <div class="card qr-card">
+                <h2>QR-код</h2>
+                <img id="qrImage" class="qr-image" alt="QR code"/>
+            </div>
+        </div>
+
+        <div class="col right-column">
+
+            <div class="card">
+                <h2>Данные подключения</h2>
+                <p><strong>Сессия:</strong> <span id="sessionId">...</span></p>
+                <p class="muted">Если QR не сканируется, откройте ссылку вручную:</p>
+                <div id="mobileUrl" class="link-box"></div>
+                <div id="statusBox" class="success" style="display:none;"></div>
+            </div>
+
+            <div class="card archive-search">
+                <h3>Поиск в архиве времени</h3>
+                <p class="archive-desc">Просмотрите себя или других участников</p>
+                <a href="/archive-search.html" class="button archive-btn">Найти</a>
+                <div id="searchResult" class="search-result"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+    const socket = io();
+
+    async function init() {
+        const res = await fetch('/api/session/new');
+        const data = await res.json();
+
+        document.getElementById('sessionId').textContent = data.sessionId;
+        document.getElementById('mobileUrl').textContent = data.mobileUrl;
+        document.getElementById('qrImage').src = data.qrDataUrl;
+
+        socket.emit('registerPC', {sessionId: data.sessionId});
+
+        socket.on('startTestOnPC', ({sessionId, user}) => {
+            const statusBox = document.getElementById('statusBox');
+            statusBox.style.display = 'block';
+            statusBox.textContent = `Пользователь подключился: ${user.name} ${user.surname}`;
+
+            setTimeout(() => {
+                window.location.href = `/test.html?session=${encodeURIComponent(sessionId)}`;
+            }, 700);
+        });
+    }
+
+    init();
+</script>
+</body>
+</html>

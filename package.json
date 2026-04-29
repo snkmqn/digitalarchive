@@ -1,0 +1,21 @@
+{
+  "name": "quiz-kiosk",
+  "version": "1.0.0",
+  "description": "QR quiz kiosk with phone input, PC test, webcam photo and world map",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "db:setup": "node scripts/setup-db.js",
+    "db:migrate": "node-pg-migrate up",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^4.21.2",
+    "node-pg-migrate": "^8.0.4",
+    "pg": "^8.20.0",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.5",
+    "socket.io": "^4.8.1"
+  }
+}

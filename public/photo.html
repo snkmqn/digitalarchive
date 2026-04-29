@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Фото для архива</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div class="container">
+  <div class="card center">
+    <h1 class="big-title">Фото для архива времени</h1>
+    <p class="subtitle">Сделайте фото, чтобы сохранить свой след в архиве</p>
+
+    <div id="errorBox" class="error" style="display:none;"></div>
+
+    <div class="video-wrap">
+      <video id="cameraVideo" autoplay playsinline></video>
+      <canvas id="photoCanvas" style="display:none;"></canvas>
+      <img id="capturedPhoto" style="display:none;" alt="Фото участника" />
+
+      <div class="capture-controls">
+        <button id="captureBtn" class="button">Сделать фото</button>
+        <button id="retakeBtn" class="button secondary" style="display:none;">Переснять</button>
+        <button id="saveBtn" class="button" style="display:none;">Сохранить в архиве</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = (params.get('session') || '').toUpperCase();
+
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('photoCanvas');
+  const capturedPhoto = document.getElementById('capturedPhoto');
+
+  const captureBtn = document.getElementById('captureBtn');
+  const retakeBtn = document.getElementById('retakeBtn');
+  const saveBtn = document.getElementById('saveBtn');
+  const errorBox = document.getElementById('errorBox');
+
+  let photoData = null;
+  let stream = null;
+
+  function showError(text) {
+    errorBox.style.display = 'block';
+    errorBox.textContent = text;
+  }
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      video.srcObject = stream;
+    } catch (e) {
+      showError('Не удалось открыть камеру. Разрешите доступ к камере.');
+    }
+  }
+
+  captureBtn.addEventListener('click', () => {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    photoData = canvas.toDataURL('image/jpeg', 0.9);
+
+    capturedPhoto.src = photoData;
+    capturedPhoto.style.display = 'block';
+    video.style.display = 'none';
+
+    captureBtn.style.display = 'none';
+    retakeBtn.style.display = 'inline-block';
+    saveBtn.style.display = 'inline-block';
+  });
+
+  retakeBtn.addEventListener('click', () => {
+    photoData = null;
+
+    capturedPhoto.style.display = 'none';
+    video.style.display = 'block';
+
+    captureBtn.style.display = 'inline-block';
+    retakeBtn.style.display = 'none';
+    saveBtn.style.display = 'none';
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    if (!photoData) {
+      showError('Сначала сделайте фото.');
+      return;
+    }
+
+    const res = await fetch(`/api/session/${sessionId}/photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photo: photoData })
+    });
+
+    if (!res.ok) {
+      showError('Не удалось сохранить фото.');
+      return;
+    }
+
+    document.body.innerHTML = `
+      <div class="container">
+        <div class="card center">
+          <h1 class="big-title">Вы сохранены в архиве времени</h1>
+          <p class="subtitle">Спасибо за участие. Ваше фото и послание сохранены.</p>
+<a class="button back-button" href="/">Вернуться на главный экран</a>
+        </div>
+      </div>
+    `;
+  });
+
+  startCamera();
+</script>
+</body>
+</html>

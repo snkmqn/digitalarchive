@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Поиск в архиве времени</title>
+
+    <link rel="stylesheet" href="/style.css" />
+
+    <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+    />
+    <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+    />
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+</head>
+<body>
+<div class="container">
+    <a href="/" class="back-home-btn">
+        ← На главный экран
+    </a>
+
+    <div class="card center">
+        <h1 class="big-title">Поиск в архиве времени</h1>
+        <p class="subtitle">Введите имя, фамилию, город или год рождения</p>
+    </div>
+
+    <div class="card search-page-card">
+        <div class="search-form-grid">
+            <input id="name" class="input" type="text" placeholder="Имя" />
+            <input id="surname" class="input" type="text" placeholder="Фамилия" />
+            <input id="cityCountry" class="input" type="text" placeholder="Город / страна" />
+            <input id="birthYear" class="input" type="number" placeholder="Год рождения" />
+        </div>
+
+        <div class="search-actions">
+            <button id="searchBtn" class="button">Найти в архиве</button>
+            <div id="errorBox" class="error" style="display:none;"></div>
+        </div>
+    </div>
+
+    <div class="card map-card">
+        <h2>Карта участников</h2>
+        <p class="muted">Участники отображаются по указанному городу / стране</p>
+        <div id="archiveMap"></div>
+    </div>
+
+    <div id="results" class="archive-results"></div>
+</div>
+
+<script>
+    const searchBtn = document.getElementById('searchBtn');
+    const results = document.getElementById('results');
+    const errorBox = document.getElementById('errorBox');
+
+    function showError(text) {
+        errorBox.style.display = 'block';
+        errorBox.textContent = text;
+    }
+
+    function hideError() {
+        errorBox.style.display = 'none';
+        errorBox.textContent = '';
+    }
+
+    const archiveMap = L.map('archiveMap').setView([48.0196, 66.9237], 5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(archiveMap);
+
+    const markerCluster = L.markerClusterGroup({
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false,
+
+        iconCreateFunction: function (cluster) {
+            const count = cluster.getChildCount();
+
+            let className = 'city-cluster-low';
+
+            if (count > 50) className = 'city-cluster-high';
+            else if (count > 10) className = 'city-cluster-medium';
+
+            return L.divIcon({
+                html: `<div class="city-cluster ${className}">${count}</div>`,
+                className: 'city-cluster-wrapper',
+                iconSize: [58, 58],
+                iconAnchor: [29, 29]
+            });
+        }
+    });
+
+    archiveMap.addLayer(markerCluster);
+
+    async function loadArchiveMap() {
+        try {
+            const res = await fetch('/api/participants/map');
+            const data = await res.json();
+
+            function getCityClusterClass(count) {
+                if (count <= 10) return 'city-cluster-low';
+                if (count <= 50) return 'city-cluster-medium';
+                return 'city-cluster-high';
+            }
+            data.forEach(item => {
+                if (!item.latitude || !item.longitude) return;
+
+                if (item.type === 'city_cluster') {
+                    const count = Number(item.participants_count);
+                    const clusterClass = getCityClusterClass(count);
+
+                    const clusterIcon = L.divIcon({
+                        html: `<div class="city-cluster ${clusterClass}">${count}</div>`,
+                        className: 'city-cluster-wrapper',
+                        iconSize: [58, 58],
+                        iconAnchor: [29, 29]
+                    });
+
+                    const marker = L.marker([item.latitude, item.longitude], {
+                        icon: clusterIcon
+                    });
+
+                    marker.bindPopup(`
+      <div class="map-popup">
+        <h3>${item.city_country || '—'}</h3>
+        <p><b>Участников:</b> ${item.participants_count}</p>
+        <p class="muted">Чтобы найти конкретного человека, используйте поиск выше.</p>
+      </div>
+    `);
+
+                    markerCluster.addLayer(marker);
+                    return;
+                }
+
+                const marker = L.marker([item.latitude, item.longitude]);
+
+                marker.bindPopup(`
+    <div class="map-popup">
+      ${
+                    (item.photo_thumb_path || item.photo_path)
+                        ? `<img src="${item.photo_thumb_path || item.photo_path}" alt="Фото участника" />`
+                        : `<div class="no-photo">Фото пока нет</div>`
+                }
+
+      <div class="popup-name">
+        <div class="popup-surname">${item.surname || '—'}</div>
+        <div class="popup-firstname">${item.name || '—'}</div>
+      </div>
+
+      <medium>${item.city_country || '—'}</medium>
+
+      <div class="map-popup-info">
+        <p><b>Год рождения:</b> ${item.birth_year || '—'}</p>
+        <p><b>Цель на тот момент:</b> ${item.goal || 'Пусто'}</p>
+        <p><b>Послание:</b> ${item.message || 'Пусто'}</p>
+      </div>
+    </div>
+  `);
+
+                markerCluster.addLayer(marker);
+            });
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    loadArchiveMap();
+
+    searchBtn.addEventListener('click', async () => {
+        hideError();
+        results.innerHTML = '';
+
+        const name = document.getElementById('name').value.trim();
+        const surname = document.getElementById('surname').value.trim();
+        const cityCountry = document.getElementById('cityCountry').value.trim();
+        const birthYear = document.getElementById('birthYear').value.trim();
+
+        if (!name && !surname && !cityCountry && !birthYear) {
+            showError('Введите хотя бы одно поле для поиска.');
+            return;
+        }
+
+        const params = new URLSearchParams();
+
+        if (name) params.append('name', name);
+        if (surname) params.append('surname', surname);
+        if (cityCountry) params.append('cityCountry', cityCountry);
+        if (birthYear) params.append('birthYear', birthYear);
+
+        try {
+            const res = await fetch(`/api/participants/search?${params.toString()}`);
+            const data = await res.json();
+
+            if (!res.ok) {
+                showError(data.error || 'Ошибка поиска.');
+                return;
+            }
+
+            if (!data.length) {
+                results.innerHTML = `
+          <div class="card center archive-empty">
+            <h2>Ничего не найдено</h2>
+            <p class="muted">Попробуйте изменить данные поиска.</p>
+          </div>
+        `;
+
+                setTimeout(() => {
+                    results.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                }, 100);
+
+                return;
+            }
+
+            results.innerHTML = data.map(item => `
+        <div class="card participant-card">
+          ${
+                item.photo_path
+                    ? `<img src="${item.photo_path}" alt="Фото участника" />`
+                    : `<div class="no-photo">Фото пока нет</div>`
+            }
+
+          <h3>${item.name} ${item.surname}</h3>
+
+          <p><strong>Год рождения:</strong> ${item.birth_year || '—'}</p>
+          <p><strong>Город / Страна:</strong> ${item.city_country || '—'}</p>
+          <p><strong>Цель на тот момент:</strong> ${item.goal || '—'}</p>
+          <p><strong>Послание:</strong> ${item.message || '—'}</p>
+
+          <p class="muted">
+            Дата прохождения: ${new Date(item.created_at).toLocaleDateString('ru-RU')}
+          </p>
+        </div>
+      `).join('');
+
+            setTimeout(() => {
+                results.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            }, 100);
+        } catch (error) {
+            showError('Не удалось выполнить поиск.');
+        }
+    });
+</script>
+</body>
+</html>

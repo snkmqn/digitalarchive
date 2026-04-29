@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ввод данных</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container">
+    <a href="/" class="back-home-btn">← На главный экран </a>
+    <div class="card">
+      <h1 class="big-title">Введите данные</h1>
+      <p class="subtitle">После нажатия кнопки тест откроется на экране ПК</p>
+      <div class="consent-box">
+        ⚠️ Внимание: проходя тест, вы соглашаетесь на хранение ваших персональных данных и фотографии в архиве.
+      </div>
+
+      <div id="errorBox" class="error" style="display:none;"></div>
+
+      <input id="name" class="input required-input" type="text" placeholder="Имя *" />
+      <input id="surname" class="input required-input" type="text" placeholder="Фамилия *" />
+      <input id="birthYear" class="input required-input" type="number" placeholder="Год рождения *" />
+      <input id="cityCountry" class="input required-input" type="text" placeholder="Город / Страна *" />
+
+      <textarea id="goal" class="input textarea" placeholder="Какая у вас сейчас главная цель?"></textarea>
+      <textarea id="message" class="input textarea" placeholder="Оставьте сообщение для себя или других"></textarea>
+
+      <button id="startBtn" class="button">Запустить тест</button>
+
+      <div id="successBox" class="success" style="display:none;"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = (params.get('session') || '').toUpperCase();
+
+    const errorBox = document.getElementById('errorBox');
+    const successBox = document.getElementById('successBox');
+    const startBtn = document.getElementById('startBtn');
+
+    if (!sessionId) {
+      showError('Не передан идентификатор сессии.');
+      startBtn.disabled = true;
+    } else {
+      socket.emit('registerMobile', { sessionId });
+    }
+
+    function showError(text) {
+      errorBox.style.display = 'block';
+      errorBox.textContent = text;
+    }
+
+    function hideError() {
+      errorBox.style.display = 'none';
+      errorBox.textContent = '';
+    }
+
+    function showSuccess(text) {
+      successBox.style.display = 'block';
+      successBox.textContent = text;
+    }
+
+    startBtn.addEventListener('click', async () => {
+      hideError();
+
+      const name = document.getElementById('name').value.trim();
+      const surname = document.getElementById('surname').value.trim();
+      const birthYear = document.getElementById('birthYear').value.trim();
+      const cityCountry = document.getElementById('cityCountry').value.trim();
+      const goal = document.getElementById('goal').value.trim();
+      const message = document.getElementById('message').value.trim();
+
+      const nameRegex = /^[a-zA-Zа-яА-ЯёЁәғқңөұүһіӘҒҚҢӨҰҮҺІ\s-]+$/;
+      const cityRegex = /^[a-zA-Zа-яА-ЯёЁәғқңөұүһіӘҒҚҢӨҰҮҺІ\s/-]+$/;
+      const yearNumber = Number(birthYear);
+      const currentYear = new Date().getFullYear();
+
+      if (!name || !surname || !birthYear || !cityCountry) {
+        showError('Обязательные поля: имя, фамилия, год рождения, город / страна.');
+        return;
+      }
+
+      if (!nameRegex.test(name) || !nameRegex.test(surname)) {
+        showError('Имя и фамилия должны содержать только буквы.');
+        return;
+      }
+
+      if (!Number.isInteger(yearNumber) || yearNumber < 1900 || yearNumber > currentYear) {
+        showError('Год рождения должен быть числом от 1900 до текущего года.');
+        return;
+      }
+
+      if (!cityRegex.test(cityCountry)) {
+        showError('Город / страна должны содержать только текст.');
+        return;
+      }
+
+      startBtn.disabled = true;
+      showSuccess('Подключение...');
+
+      socket.emit('startTest', {
+        sessionId,
+        name,
+        surname,
+        birthYear,
+        cityCountry,
+        goal,
+        message
+      });
+    });
+
+    socket.on('startAccepted', () => {
+      showSuccess('Данные отправлены. Тест запущен на ПК.');
+    });
+
+    socket.on('startError', (data) => {
+      startBtn.disabled = false;
+      successBox.style.display = 'none';
+      showError(data?.message || 'Ошибка запуска.');
+    });
+  </script>
+</body>
+</html>
